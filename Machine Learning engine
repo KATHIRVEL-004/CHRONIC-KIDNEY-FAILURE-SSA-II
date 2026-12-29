@@ -1,0 +1,116 @@
+
+import os
+import joblib
+
+from sklearn.pipeline import Pipeline
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics.pairwise import cosine_similarity
+
+
+MODEL_DIR = "models"
+MODEL_PATH = os.path.join(MODEL_DIR, "sentiment_model.pkl")
+
+# Small demonstration training dataset
+TRAINING_DATA = [
+    ("I love this application", "positive"),
+    ("This is wonderful", "positive"),
+    ("I am very happy today", "positive"),
+    ("Excellent work", "positive"),
+    ("This is fantastic", "positive"),
+    ("I really enjoy this", "positive"),
+    ("The service is amazing", "positive"),
+    ("I hate this application", "negative"),
+    ("This is terrible", "negative"),
+    ("I am very disappointed", "negative"),
+    ("This is horrible", "negative"),
+    ("Very poor experience", "negative"),
+    ("I dislike this service", "negative"),
+    ("This product is useless", "negative"),
+    ("The weather is normal", "neutral"),
+    ("I went to school today", "neutral"),
+    ("This is an ordinary day", "neutral"),
+    ("The book is on the table", "neutral"),
+    ("I have a meeting tomorrow", "neutral"),
+    ("The computer is working", "neutral")
+]
+
+FAQ_DATA = [
+    ("hello hi hey", "Hello! Welcome to Smart AI Assistant."),
+    ("what is artificial intelligence",
+     "Artificial Intelligence allows computers to perform tasks that normally require human intelligence."),
+    ("what is machine learning",
+     "Machine Learning is a branch of AI that allows computers to learn patterns from data."),
+    ("what is python",
+     "Python is a popular programming language used in AI, web development and automation."),
+    ("what can you do",
+     "I can analyze sentiment, identify text patterns and answer basic questions."),
+    ("thank you thanks",
+     "You're welcome! Feel free to ask me anything.")
+]
+
+
+def train_model():
+    os.makedirs(MODEL_DIR, exist_ok=True)
+
+    texts = [item[0] for item in TRAINING_DATA]
+    labels = [item[1] for item in TRAINING_DATA]
+
+    model = Pipeline([
+        ("tfidf", TfidfVectorizer(ngram_range=(1, 2))),
+        ("classifier", LogisticRegression(max_iter=1000))
+    ])
+
+    model.fit(texts, labels)
+    joblib.dump(model, MODEL_PATH)
+
+    return model
+
+
+def load_model():
+    if os.path.exists(MODEL_PATH):
+        return joblib.load(MODEL_PATH)
+
+    return train_model()
+
+
+sentiment_model = load_model()
+
+
+def analyze_sentiment(text):
+    prediction = sentiment_model.predict([text])[0]
+
+    probabilities = sentiment_model.predict_proba([text])[0]
+
+    confidence = float(max(probabilities))
+
+    return {
+        "sentiment": prediction,
+        "confidence": round(confidence * 100, 2)
+    }
+
+
+def get_ai_response(message):
+    questions = [item[0] for item in FAQ_DATA]
+
+    vectorizer = TfidfVectorizer()
+    vectors = vectorizer.fit_transform(questions + [message])
+
+    similarities = cosine_similarity(
+        vectors[-1],
+        vectors[:-1]
+    )[0]
+
+    best_match = similarities.argmax()
+
+    if similarities[best_match] >= 0.18:
+        return FAQ_DATA[best_match][1]
+
+    result = analyze_sentiment(message)
+
+    return (
+        f"I have analyzed your message. "
+        f"I detected a {result['sentiment']} sentiment "
+        f"with {result['confidence']}% model confidence. "
+        f"Can you tell me more?"
+    )
